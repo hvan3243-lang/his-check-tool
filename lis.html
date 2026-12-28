@@ -42,11 +42,10 @@
         <div class="panel" id="pm">
             <p>Điền thông tin, bấm Copy, rồi trong Postman chọn Import và dán vào. Lệnh POST làm thay đổi dữ liệu, chỉ
                 bắn trên môi trường test.</p>
-            <div class="form url"><label>URL<input id="sv" type="search"
-                        placeholder="https://his-test.benhvien.vn/api/his/v1/lis/...?soPhieu=27446"></label><label>Token<input
-                        id="tk" type="search" placeholder="Không được lưu lại"></label></div><button id="go">Bắn URL này
-                (GET)</button>
-            <pre id="rgo"></pre>
+            <div class="form"><label>Địa chỉ HIS<input id="sv" type="search"
+                        placeholder="https://his-test.benhvien.vn"></label><label>Token<input id="tk" type="search"
+                        placeholder="Không được lưu lại"></label><label>Số phiếu<input id="sp" type="search"
+                        placeholder="Ví dụ 27446"></label></div>
             <div id="rq"></div>
         </div><label class="tg"><input type="checkbox"> Các bước cần kiểm tra</label>
         <div class="panel">
@@ -95,15 +94,8 @@
         }
         $('f').onchange = async e => { $('msg').textContent = 'Đang đọc log…'; try { data = parse(await Promise.all([...e.target.files].map(f => f.text())), 'LIS'); show() } catch (x) { $('msg').textContent = 'Không đọc được file: ' + x.message } }; $('q').oninput = show;
         const REQ = [["Bước 2: Danh sách người bệnh", "GET", "/api/his/v1/lis/nguoi-benh?tuNgayThucHien=DATE&denNgayThucHien=DATE", ""], ["Bước 3: Chi tiết chỉ định", "GET", "/api/his/v1/lis/chi-dinh?soPhieu=SP", ""], ["Bước 4: Cập nhật trạng thái", "POST", "/api/his/v1/lis/trang-thai", "data"], ["Bước 5: Trả kết quả", "POST", "/api/his/v1/lis/ket-qua", "data"], ["Bước 6: Trả file PDF", "POST", "/api/his/v1/nb-ho-so/lis", "file"]];
-        const base = () => $('sv').value.trim().split('/api/')[0].replace(/\/$/, ''), phieu = () => ($('sv').value.match(/[?&]soPhieu=(\d+)/) || [])[1] || '';
-        async function goUrl() {
-            const u = $('sv').value.trim(), out = $('rgo');
-            if (!/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { out.textContent = 'Hãy chạy "node server.js" rồi mở http://localhost:3000'; return }
-            if (!/^https?:\/\/.+\/api\/his\/v1\//.test(u) || !$('tk').value.trim()) { out.textContent = 'Dán URL đầy đủ (có /api/his/v1/) và nhập token.'; return }
-            out.textContent = 'Đang gửi…'; try { const r = await fetch('/proxy', { headers: { 'x-target': u, 'authorization': 'Bearer ' + $('tk').value.trim() } }); out.textContent = 'HTTP ' + r.status + '\n' + await r.text() } catch (x) { out.textContent = 'Không gửi được: ' + x.message }
-        }
         function curls() {
-            const sv = base() || '{{server}}', tk = $('tk').value.trim() || '{{token}}', sp = phieu() || '{{soPhieu}}', d = new Date().toLocaleDateString('sv');
+            const sv = $('sv').value.trim().replace(/\/$/, '') || '{{server}}', tk = $('tk').value.trim() || '{{token}}', sp = $('sp').value.trim() || '{{soPhieu}}', d = new Date().toLocaleDateString('sv');
             $('rq').innerHTML = REQ.map(([n, m, p, body], i) => {
                 let t = `curl -X ${m} "${sv}${p.replaceAll('SP', sp).replaceAll('DATE', d)}" -H "Authorization: Bearer ${tk}"`;
                 if (body == 'file') t += ` -F "File=@ket-qua.pdf" -F "tenFile=ket-qua.pdf" -F "maBaoCao=" -F "soPhieu=${sp}"`; else if (body) t += ` -H "Content-Type: application/json" -d '{"${body}":"DAN_BAN_TIN_HL7"}'`;
@@ -111,16 +103,16 @@
             }).join('')
         }
         async function send(i) {
-            const [n, m, p, body] = REQ[i], out = $('r' + i), sv = base(), sp = phieu(), d = new Date().toLocaleDateString('sv');
+            const [n, m, p, body] = REQ[i], out = $('r' + i), sv = $('sv').value.trim().replace(/\/$/, ''), sp = $('sp').value.trim(), d = new Date().toLocaleDateString('sv');
             if (location.protocol == 'file:' || !/^(localhost|127\.0\.0\.1)$/.test(location.hostname)) { out.textContent = 'Hãy chạy "node server.js" rồi mở http://localhost:3000'; return }
-            if (!sv || !$('tk').value.trim() || (p.includes('SP') && !sp)) { out.textContent = 'Nhập URL (kèm ?soPhieu= nếu bước này cần) và token trước.'; return }
+            if (!sv || !$('tk').value.trim() || (p.includes('SP') && !sp)) { out.textContent = 'Nhập địa chỉ HIS, token và số phiếu trước.'; return }
             const data = body ? $('b' + i).value : undefined; if (body && data.includes('DAN_BAN_TIN_HL7')) { out.textContent = 'Chưa thay bản tin HL7 trong body.'; return }
             if (m == 'POST' && !confirm('Lệnh này sẽ thay đổi dữ liệu trên ' + sv + '. Bắn?')) return;
             out.textContent = 'Đang gửi…'; try { const r = await fetch('/proxy', { method: m, body: data, headers: { 'x-target': sv + p.replaceAll('SP', encodeURIComponent(sp)).replaceAll('DATE', d), 'authorization': 'Bearer ' + $('tk').value.trim(), 'content-type': 'application/json' } }); out.textContent = 'HTTP ' + r.status + '\n' + await r.text() } catch (x) { out.textContent = 'Không gửi được: ' + x.message }
         }
-        ['sv', 'tk'].forEach(i => $(i).oninput = curls); curls();
+        ['sv', 'tk', 'sp'].forEach(i => $(i).oninput = curls); curls();
         document.onclick = e => {
-            const b = e.target.closest('button'); if (!b) return; if (b.id == 'go') { goUrl(); return } if (b.dataset.i) { send(+b.dataset.i); return } if (b.dataset.kq) { const x = data.rows[+b.dataset.kq], a = ketQua(data, x); view({ so: x.so, ve: true, time: 'kết quả ' + a[a.length - 1].time, msg: a.flatMap(r => r.msg) }, 'LIS'); return } if (b.dataset.v) { view(data.rows[+b.dataset.v], 'LIS'); return } if (b.closest('dialog')) return; if (b.dataset.so) { $('cpm').checked = true; curls(); $('pm').scrollIntoView(); return }
+            const b = e.target.closest('button'); if (!b) return; if (b.dataset.i) { send(+b.dataset.i); return } if (b.dataset.kq) { const x = data.rows[+b.dataset.kq], a = ketQua(data, x); view({ so: x.so, ve: true, time: 'kết quả ' + a[a.length - 1].time, msg: a.flatMap(r => r.msg) }, 'LIS'); return } if (b.dataset.v) { view(data.rows[+b.dataset.v], 'LIS'); return } if (b.closest('dialog')) return; if (b.dataset.so) { $('cpm').checked = true; $('sp').value = b.dataset.so; curls(); $('pm').scrollIntoView(); return }
             const a = b.parentElement.nextElementSibling; a.select(); navigator.clipboard.writeText(a.value).then(() => b.textContent = 'Đã copy', () => b.textContent = 'Bấm Ctrl+C')
         };
     </script>
